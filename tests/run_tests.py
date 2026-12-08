@@ -103,8 +103,47 @@ def main() -> None:
     assert not plain.lighting
 
     check_polish()
+    check_saved_views()
     check_night(root)
     print("OK", summary.describe())
+
+
+def check_saved_views() -> None:
+    import math
+
+    from mathutils import Vector
+    from pascal_addon import importer
+
+    def node(label, camera):
+        obj = bpy.data.objects.new(f"t-{label}", None)
+        obj["label"] = label
+        obj["pascalId"] = f"t_{label}"
+        if camera is not None:
+            obj["camera"] = camera
+        return obj
+
+    origin = [0.0, 0.0, 0.0]
+    site = node("site", {"position": [10.0, 20.0, 30.0], "target": origin, "mode": "perspective"})
+    kitchen = node("kitchen", {"position": [1.0, 1.7, 2.0], "target": [1.0, 1.7, -3.0], "fov": 35})
+    plan = node("plan", {"position": [0.0, 50.0, 0.0], "target": origin, "mode": "orthographic"})
+    broken = node("broken", {"position": [0.0, 1.0], "target": origin})
+    plain = node("plain", None)
+    holder = bpy.data.collections.new("t-views")
+    assert importer.build_view_cameras([site, kitchen, plan, broken, plain], holder) == 2
+
+    views = {c.name: c for c in holder.children[importer.VIEWS_COLLECTION].objects}
+    assert set(views) == {"View: site", "View: kitchen"}, views
+    camera = views["View: site"]
+    assert (camera.location - Vector((10.0, -30.0, 20.0))).length < 1e-5, camera.location
+    looking = camera.rotation_euler.to_quaternion() @ Vector((0.0, 0.0, -1.0))
+    assert (looking + camera.location.normalized()).length < 1e-5, "camera does not face its target"
+    assert camera.data.sensor_fit == "VERTICAL"
+    assert abs(math.degrees(camera.data.angle_y) - importer.EDITOR_DEFAULT_FOV) < 1e-4
+    assert camera[importer.VIEW_SOURCE_PROPERTY] == "t_site"
+    kitchen_camera = views["View: kitchen"]
+    assert abs(math.degrees(kitchen_camera.data.angle_y) - 35) < 1e-4
+    looking = kitchen_camera.rotation_euler.to_quaternion() @ Vector((0.0, 0.0, -1.0))
+    assert (looking - Vector((0.0, 1.0, 0.0))).length < 1e-5, "kitchen: glTF -Z is Blender +Y"
 
 
 def check_night(root) -> None:

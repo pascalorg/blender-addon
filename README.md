@@ -10,6 +10,7 @@ scene instead of a flat pile of meshes:
 - objects named after their Pascal labels, with `pascalId` / `kind` / `label` kept as custom properties
 - zones rebuilt as coloured floor polygons (viewport only, excluded from renders)
 - the door and window `open` clips as NLA tracks on the moving parts
+- every view saved in the editor as a camera (`View: <label>` in a `Saved views` collection)
 - metric units, 1 unit = 1 m
 - re-importing the same project replaces the previous import instead of stacking `.001` copies
 - a loopback listener so the editor's *Send to Blender* lands the live scene in the open Blender
@@ -37,6 +38,10 @@ Blender 4.2 or newer.
   procedural content is baked into the file).
 
 Untick *Replace previous import* in the file dialog to keep an earlier import of the same project.
+Views you saved in the editor (on the site, a level, a room or any other node) arrive as cameras
+in the scene's `Saved views` collection, named `View: <label>` and looking where you looked, with
+the editor's field of view (50° vertical unless the view stored its own). Orthographic views are
+skipped: their zoom depends on the editor window's size, which the file does not record.
 *Polish materials* fixes what glTF cannot express: windows arrive as a 30% alpha blend and read as
 blue plastic, so they become Principled glass (files exported with transmission are left alone);
 textures whose alpha channel really cuts something out get that alpha wired to the shader; the
@@ -64,6 +69,7 @@ Every Pascal scene node is a glTF node named by its `pascalId` with `extras`:
 | `label` | the user-facing name |
 | `openable`, `clips` | doors and windows that actually bake an open clip (`"<id>: open"`, 1 s) |
 | `polygon`, `color` | zones: `[x, z]` pairs (three.js Y-up) and a hex colour; the fill mesh is left out of the file |
+| `camera` | a saved view: `{ position, target, mode?, fov?, zoom? }` in world coordinates (three.js Y-up) |
 
 Anything else in the file is ordinary glTF 2.0 that Blender's own importer handles.
 
