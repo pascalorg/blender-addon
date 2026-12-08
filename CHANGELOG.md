@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Saved views become cameras.** A view saved in the editor (`extras.camera` on any node) is
+  imported as a camera named `View: <label>` in the scene's `Saved views` collection, at the
+  editor's position, aimed at its target, with its field of view (50° vertical by default).
+  Orthographic views are skipped. A re-import replaces them with the rest of the scene.
+
 ## 0.6.0
 
 Review pass for extensions.blender.org. Nothing changes in what the add-on does; the

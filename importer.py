@@ -1,15 +1,17 @@
 """Rebuild a Pascal scene's structure after Blender's glTF importer has loaded it.
 
-Pascal stamps every scene node with glTF extras (`pascalId`, `kind`, `label`, and for
-zones `polygon` + `color`). Blender's importer keeps those as custom properties and
-turns the `"<id>: open"` clips into NLA tracks, so all the structure we need is
-already in the file; this module only sorts it into collections, names things, and
-draws the zones that the export deliberately leaves as outlines.
+Pascal stamps every scene node with glTF extras (`pascalId`, `kind`, `label`, for
+zones `polygon` + `color`, and `camera` where the user saved a view). Blender's importer
+keeps those as custom properties and turns the `"<id>: open"` clips into NLA tracks, so
+all the structure we need is already in the file; this module only sorts it into
+collections, names things, draws the zones that the export deliberately leaves as
+outlines, and turns saved views into cameras.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import struct
 from dataclasses import dataclass, field
@@ -17,6 +19,7 @@ from dataclasses import dataclass, field
 import bpy
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
+from mathutils import Vector
 
 from . import lighting, polish
 
@@ -41,6 +44,10 @@ KIND_COLLECTIONS = {
 }
 ZONE_ALPHA = 0.35
 ZONE_LIFT = 0.005
+VIEWS_COLLECTION = "Saved views"
+VIEW_CAMERA_PREFIX = "View: "
+VIEW_SOURCE_PROPERTY = "pascal_view_of"
+EDITOR_DEFAULT_FOV = 50.0  # degrees, vertical: the editor's perspective camera
 
 
 @dataclass
@@ -51,6 +58,7 @@ class ImportSummary:
     objects: int = 0
     zones: int = 0
     actions: int = 0
+    views: int = 0
     replaced: bool = False
     lighting: bool = False
     polished: str = ""
@@ -61,6 +69,8 @@ class ImportSummary:
             parts.append(f"{self.zones} zones")
         if self.actions:
             parts.append(f"{self.actions} door/window actions")
+        if self.views:
+            parts.append(f"{self.views} saved {'view' if self.views == 1 else 'views'}")
         if self.polished:
             parts.append(f"polished {self.polished}")
         if self.lighting:
@@ -242,6 +252,60 @@ def build_zone_mesh(zone: bpy.types.Object, collection: bpy.types.Collection) ->
     return fill
 
 
+# --- saved views ------------------------------------------------------------
+
+
+def _to_blender(point) -> Vector:
+    """glTF / three.js Y-up world coordinates -> Blender Z-up, as the glTF importer converts."""
+    return Vector((point[0], -point[2], point[1]))
+
+
+def saved_view(obj: bpy.types.Object) -> dict | None:
+    """The perspective view saved on this node (`extras.camera`), or None.
+
+    Orthographic views are left out: their `zoom` depends on the editor's canvas size,
+    which the file does not record.
+    """
+    raw = obj.get("camera")
+    if raw is None:
+        return None
+    view = raw.to_dict() if hasattr(raw, "to_dict") else raw
+    if not isinstance(view, dict) or view.get("mode", "perspective") != "perspective":
+        return None
+    try:
+        position = [float(v) for v in view["position"]]
+        target = [float(v) for v in view["target"]]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if len(position) != 3 or len(target) != 3 or position == target:
+        return None
+    fov = view.get("fov")
+    if not isinstance(fov, (int, float)) or not 1 <= fov <= 179:
+        fov = EDITOR_DEFAULT_FOV
+    return {"position": position, "target": target, "fov": float(fov)}
+
+
+def build_view_cameras(objects, scene_collection: bpy.types.Collection) -> int:
+    """One camera per saved view, looking where the user looked in the editor."""
+    count = 0
+    for obj in objects:
+        view = saved_view(obj)
+        if view is None:
+            continue
+        name = VIEW_CAMERA_PREFIX + (_label(obj) or obj.name)
+        camera = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+        location, target = _to_blender(view["position"]), _to_blender(view["target"])
+        camera.location = location
+        camera.rotation_euler = (target - location).to_track_quat("-Z", "Y").to_euler()
+        camera.data.sensor_fit = "VERTICAL"
+        camera.data.angle_y = math.radians(view["fov"])
+        camera.data.clip_end = max(camera.data.clip_end, (target - location).length * 20)
+        camera[VIEW_SOURCE_PROPERTY] = obj.get("pascalId") or obj.name
+        _child_collection(scene_collection, VIEWS_COLLECTION).objects.link(camera)
+        count += 1
+    return count
+
+
 # --- the import -------------------------------------------------------------
 
 
@@ -338,6 +402,8 @@ def import_pascal_file(
         home = level_collections.get(level.as_pointer()) if level else scene_collection
         if build_zone_mesh(zone, _child_collection(home, _kind_collection_name("zone"))):
             summary.zones += 1
+
+    summary.views = build_view_cameras(created, scene_collection)
 
     summary.objects = len(created)
     summary.actions = len(new_actions)
