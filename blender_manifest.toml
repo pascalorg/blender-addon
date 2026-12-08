@@ -22,11 +22,13 @@ files = "Import GLB scenes from disk and from a temporary folder"
 paths = [
   "LICENSE",
   "__init__.py",
+  "changes.py",
   "importer.py",
   "lighting.py",
   "listener.py",
   "polish.py",
   "preferences.py",
+  "readback.py",
   "server.py",
   "ui.py",
 ]

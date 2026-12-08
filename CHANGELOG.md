@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Send changes to Pascal.** The import now records each Pascal object's placement (and a
+  light's power, colour and spot size). A new button in the Pascal tab compares the scene with
+  that record and offers what was moved, turned, scaled, copied (Shift+D), deleted or relit as
+  node patches at `GET /pascal/changes`, for the editor's *Pull from Blender*. Allowed origins
+  only. Sub-millimetre and sub-0.01° noise sends nothing; parts moved inside an item and
+  re-parented objects are listed, not sent.
+- `changes.py` holds the diff without `bpy`: `python tests/test_changes.py`.
+
 ## 0.6.0
 
 Review pass for extensions.blender.org. Nothing changes in what the add-on does; the

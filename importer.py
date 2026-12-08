@@ -18,7 +18,7 @@ import bpy
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
-from . import lighting, polish
+from . import lighting, polish, readback
 
 ROOT_COLLECTION = "Pascal"
 SITE_ID_PROPERTY = "pascal_site_id"
@@ -352,6 +352,8 @@ def import_pascal_file(
     if setup_lighting:
         lighting.setup_lighting(context, root, created)
         summary.lighting = True
+    # What "Send changes to Pascal" compares against.
+    readback.store_baseline(scene_collection)
     return summary
 
 

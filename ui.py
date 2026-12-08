@@ -3,7 +3,7 @@
 import bpy
 from bpy.props import StringProperty
 
-from . import importer, lighting, listener
+from . import importer, lighting, listener, readback
 from .importer import PASCAL_OT_import_glb
 
 
@@ -103,6 +103,10 @@ class VIEW3D_PT_pascal(bpy.types.Panel):
         box = layout.box()
         if listener.running():
             box.label(text=f"Listening on 127.0.0.1:{listener.port()}", icon="LINKED")
+            box.operator(readback.PASCAL_OT_send_changes.bl_idname, icon="EXPORT")
+            last_changes = context.window_manager.pascal_last_changes
+            if last_changes:
+                box.label(text=f"Offered: {last_changes}")
             box.operator(PASCAL_OT_listener_stop.bl_idname, text="Stop", icon="PAUSE")
         else:
             box.label(text="Not listening", icon="UNLINKED")
