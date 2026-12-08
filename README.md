@@ -53,6 +53,33 @@ GI switched on; Cycles gets denoising); the add-on preferences can make it switc
 Cycles on import instead. They are a starting point: tweak or delete them, a re-import reuses the
 same ones.
 
+## Send changes back to Pascal
+
+Move, rotate, scale, copy (Shift+D) or delete Pascal objects in Blender, then click **Send
+changes to Pascal** in the Pascal tab and **Pull from Blender** in the editor (Settings → Export).
+The editor applies them as one undoable change and says what it did (*3 moved, 1 deleted, 2
+copied*).
+
+At import the add-on records every Pascal object's placement, and a light's power, colour and
+spot size, on the scene's collection (so it survives saving the `.blend`). *Send changes*
+compares the scene with that record and offers node patches in Pascal's frame:
+
+- **moved, turned or scaled**: the object with the `pascalId`, relative to its parent. Scale
+  travels as a factor on the node's own scale.
+- **deleted**: no object carries the id any more.
+- **copied**: another object carries the same id (Shift+D makes `Sofa.001`). The editor clones
+  the node, with what it hosts, at the copy's place.
+- **lights**: power as a ratio, colour, spot size. Pascal's export carries no lights yet, so
+  today nothing produces these.
+
+Changes under half a millimetre, 0.01° or 0.01 % are noise and send nothing. What Pascal cannot
+take is listed instead of sent: a part moved inside its item (move the item, the empty that
+carries its name), an object parented elsewhere, the child of a hierarchy copied together (the
+editor's copy of the parent brings it). The editor refuses the whole pull if any node no longer
+sits where the export put it, is placed some other way (walls by their ends), or is tied to a
+host (doors and windows in their wall, items on a wall or ceiling, columns on grid axes): edit
+those in Pascal.
+
 ## What the file contains
 
 Every Pascal scene node is a glTF node named by its `pascalId` with `extras`:
@@ -107,6 +134,7 @@ Protocol, for anyone building another sender:
 | `GET /pascal/health` | `{ app: "blender", version, addon, port, allowed }` — `allowed` tells the caller whether its origin may send |
 | `POST /pascal/import` | body `model/gltf-binary`; optional `X-Pascal-Project-Name` (percent-encoded UTF-8), `X-Pascal-Project-Id`, `X-Pascal-Version`; `202 { id, state: "queued" }`, `403 origin_not_allowed`, `400 not_glb` |
 | `GET /pascal/import/<id>` | `{ id, state: queued | done | failed, summary?, error? }` |
+| `GET /pascal/changes` | the latest *Send changes to Pascal*: `{ format: "pascal-blender-changes", version: 1, siteId, scene, batch, patches, notes, counts }`; `404 no_changes`, `403 origin_not_allowed` (unlike `health`, allowed origins only: it reads the scene) |
 
 Requests without an `Origin` header (curl, scripts on the same machine) are accepted: the
 allowlist gates browsers, which are the only callers acting with ambient authority.

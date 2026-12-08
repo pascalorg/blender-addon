@@ -14,6 +14,7 @@ Routes:
     GET     /pascal/health     {app, version, addon, port, allowed}
     POST    /pascal/import     body model/gltf-binary -> 202 {id, state}
     GET     /pascal/import/ID  {id, state, summary?, error?}
+    GET     /pascal/changes    the add-on's latest "Send changes to Pascal" (allowed origins only)
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from urllib.parse import unquote, urlsplit
 
 HEALTH_PATH = "/pascal/health"
 IMPORT_PATH = "/pascal/import"
+CHANGES_PATH = "/pascal/changes"
 ALLOWED_HEADERS = "Content-Type, X-Pascal-Project-Name, X-Pascal-Project-Id, X-Pascal-Version"
 MAX_BODY_BYTES = 512 * 1024 * 1024
 POLL_INTERVAL = 0.5
@@ -49,6 +51,7 @@ class Spool:
         self.heartbeat = os.path.join(root, "heartbeat")
         self.runtime = os.path.join(root, "runtime.json")
         self.pending = os.path.join(root, "pending.json")
+        self.changes = os.path.join(root, "changes.json")
         self.incoming = os.path.join(root, "incoming")
         self.results = os.path.join(root, "results")
 
@@ -180,6 +183,19 @@ class _Handler(BaseHTTPRequestHandler):
                 },
                 origin,
             )
+            return
+        if path == CHANGES_PATH:
+            # Unlike health, this reads the scene back out: allowed origins only.
+            if not self._is_allowed(origin):
+                if origin:
+                    self._note_pending(origin)
+                self._json(403, {"error": "origin_not_allowed", "origin": origin}, origin)
+                return
+            document = self.spool.read_json(self.spool.changes)
+            if not document:
+                self._json(404, {"error": "no_changes"}, origin)
+            else:
+                self._json(200, document, origin)
             return
         if path.startswith(IMPORT_PATH + "/"):
             payload = self.server.job_payload(path[len(IMPORT_PATH) + 1 :])

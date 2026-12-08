@@ -13,11 +13,13 @@ Spool layout — one writer per file, every write is rename-into-place:
     pending.json              helper -> add-on: origins that asked and were turned away
     incoming/<id>.glb|.json   helper -> add-on: a scene waiting to be imported
     results/<id>.json         add-on -> helper: how that import went
+    changes.json              add-on -> helper: the latest "Send changes to Pascal"
 
 Wire protocol (served by the helper, see `server.py`):
     GET  /pascal/health        {app, version, addon, port, allowed}
     POST /pascal/import        body model/gltf-binary -> 202 {id, state}
     GET  /pascal/import/ID     {id, state, summary?, error?}
+    GET  /pascal/changes       the patches of the latest "Send changes to Pascal"
 """
 
 from __future__ import annotations
@@ -291,6 +293,17 @@ def stop() -> None:
     STATE.port = None
     STATE.pending = []
     STATE.pending_stamp = 0.0
+
+
+def publish_changes(document: dict) -> None:
+    """Hand the helper what `GET /pascal/changes` serves (see `readback.py`)."""
+    _write_json(_path("changes.json"), document)
+
+
+def withdraw_changes() -> None:
+    """A new import makes the last offer stale: `GET /pascal/changes` answers 404 again."""
+    if STATE.spool is not None:
+        _unlink(_path("changes.json"))
 
 
 def drain_spool() -> float | None:
